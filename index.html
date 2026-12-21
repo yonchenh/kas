@@ -57,20 +57,37 @@ const f = document.getElementById('f'), t = document.getElementById('t'), m = do
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
 if (new URLSearchParams(location.search).has('logout')) { store.clear(); history.replaceState(null, '', location.pathname); }
 
+// A copy of the last dashboard is kept for this tab only (sessionStorage, cleared when the tab closes),
+// so quick reloads don't ask GitHub again and again.
+const recent = {
+  get() { try { const o = JSON.parse(sessionStorage.getItem('kas.recent') || 'null'); return o && Date.now() - o.t < 120000 ? o.html : null; } catch (e) { return null; } },
+  set(html) { try { sessionStorage.setItem('kas.recent', JSON.stringify({ t: Date.now(), html })); } catch (e) {} }
+};
+const show = html => { document.open(); document.write(html); document.close(); };
 async function open_(token, remember) {
   m.className = 'msg busy'; m.textContent = 'Loading…'; b.disabled = true;
+  const cached = recent.get();
+  if (cached && remember) { show(cached); return; }
+  let r;
   try {
-    const r = await fetch(`https://api.github.com/repos/${OWNER}/${REPO}/contents/${PATH}?t=${Date.now()}`, {
+    r = await fetch(`https://api.github.com/repos/${OWNER}/${REPO}/contents/${PATH}?t=${Date.now()}`, {
       headers: { Authorization: 'Bearer ' + token, Accept: 'application/vnd.github.raw' }, cache: 'no-store' });
-    if (r.status === 401 || r.status === 403 || r.status === 404) throw new Error('That token can’t open the dashboard (expired, wrong, or no access).');
-    if (!r.ok) throw new Error('GitHub answered ' + r.status + '. Try again in a minute.');
-    const html = await r.text();
-    if (remember) store.set(token);
-    document.open(); document.write(html); document.close();
-  } catch (e) {
-    store.clear(); f.hidden = false; b.disabled = false;
-    m.className = 'msg'; m.textContent = e.message || 'Could not reach GitHub.';
+  } catch (e) {            // cut off or offline: keep the saved token
+    return fail('Couldn\u2019t reach GitHub. Check your connection and tap Open dashboard again.', token, false);
   }
+  if (r.ok) { const html = await r.text(); if (remember) store.set(token); recent.set(html); show(html); return; }
+  let msg = '';
+  try { msg = ((await r.json()).message || '').toLowerCase(); } catch (e) {}
+  if (r.status === 403 && (msg.includes('rate limit') || r.headers.get('x-ratelimit-remaining') === '0' || r.headers.get('retry-after')))
+    return fail('GitHub needs a short break (too many reloads). Wait a minute and tap Open dashboard.', token, false);
+  if (r.status === 401 || r.status === 403 || r.status === 404)
+    return fail('That token can\u2019t open the dashboard (expired, wrong, or no access). Paste your view token again.', '', true);
+  return fail('GitHub answered ' + r.status + '. Try again in a minute.', token, false);
+}
+function fail(text, keepToken, forget) {
+  if (forget) store.clear();
+  f.hidden = false; b.disabled = false; t.value = keepToken || '';
+  m.className = 'msg'; m.textContent = text;
 }
 f.addEventListener('submit', e => { e.preventDefault(); open_(t.value.trim(), document.getElementById('r').checked); });
 const saved = store.get();
