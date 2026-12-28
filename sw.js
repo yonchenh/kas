@@ -1,7 +1,7 @@
 // Kas app shell. Only the start page and icons are cached; your money data
 // (fetched from GitHub with your token) is never stored by this worker.
-const CACHE = 'kas-shell-v3';
-const SHELL = ['./', './index.html', './manifest.webmanifest?v=3', './wallet-32.png?v=3', './wallet-192.png?v=3', './wallet-512.png?v=3', './wallet-apple-180.png?v=3'];
+const CACHE = 'kas-shell-v4';
+const SHELL = ['./', './index.html', './manifest.webmanifest?v=4', './wallet-32.png?v=4', './wallet-192.png?v=4', './wallet-512.png?v=4', './wallet-apple-180.png?v=4'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL)).then(() => self.skipWaiting())); });
 self.addEventListener('activate', e => {
   e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== CACHE).map(k => caches.delete(k)))).then(() => self.clients.claim()));
